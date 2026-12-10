@@ -4,6 +4,7 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+*.egg-info/
 
 # Wyniki badań (generowane)
 results/*
@@ -13,5 +14,5 @@ results/*
 .vscode/
 .idea/
 
-# Kontekst dla asystenta AI (lokalny)
+# Kontekst
 CLAUDE.md
