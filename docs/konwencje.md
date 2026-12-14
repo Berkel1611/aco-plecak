@@ -19,3 +19,4 @@
 ## Git
 
 - Komunikaty commitów po angielsku.
+- Nie commitujemy bezpośrednio do `main`; każda praca na osobnej gałęzi.
