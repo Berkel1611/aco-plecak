@@ -20,3 +20,4 @@
 
 - Komunikaty commitów po angielsku.
 - Nie commitujemy bezpośrednio do `main`; każda praca na osobnej gałęzi.
+- Nazwy gałęzi: `typ/krotki-opis` po angielsku, np. `feat/problem-evaluation`, `fix/...`, `docs/...`.
