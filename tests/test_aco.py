@@ -1,4 +1,4 @@
-"""Testy modułu aco/: parametry, heurystyka, budowa rozwiązania."""
+"""Testy modułu aco/: parametry, heurystyka, budowa rozwiązania, feromon, solver."""
 
 import random
 from collections import Counter
@@ -8,8 +8,10 @@ import pytest
 from aco_plecak.aco.construction import attractiveness, construct_solution
 from aco_plecak.aco.heuristics import value_per_weight
 from aco_plecak.aco.params import ACOParams
+from aco_plecak.aco.pheromone import deposit, evaporate, init_pheromone
+from aco_plecak.aco.solver import solve
 from aco_plecak.core import KnapsackInstance
-from aco_plecak.problem.evaluation import is_feasible
+from aco_plecak.problem.evaluation import is_feasible, total_value
 from aco_plecak.problem.generator import generate_instance
 
 @pytest.fixture
@@ -97,3 +99,76 @@ def test_zero_scores_still_build_solution(mini):
 def test_nothing_fits_gives_empty_solution():
     inst = KnapsackInstance("tiny", (5, 5), (10, 20), capacity=3)
     assert construct_solution(inst, (1.0, 1.0), random.Random(0)) == ()
+
+
+# --- feromon ---
+
+
+def test_init_pheromone_is_equal_for_all_items():
+    assert init_pheromone(3, 0.5) == [0.5, 0.5, 0.5]
+
+
+def test_evaporation_formula():
+    assert evaporate([1.0, 2.0], rho=0.1) == pytest.approx([0.9, 1.8])
+
+
+def test_deposit_only_on_chosen_items(mini):
+    # plecak {B, D} ma wartość 90, wszystkie przedmioty razem 130
+    result = deposit([1.0] * 4, mini, [(1, 3)])
+    assert result == pytest.approx([1.0, 1 + 90 / 130, 1.0, 1 + 90 / 130])
+
+
+def test_deposit_adds_up_for_many_ants(mini):
+    # {B, D} = 90 i {C, D} = 80: przedmiot D dostaje feromon od obu mrówek
+    result = deposit([0.0] * 4, mini, [(1, 3), (2, 3)])
+    assert result == pytest.approx([0, 90 / 130, 80 / 130, 170 / 130])
+
+
+# --- solver ---
+
+
+def brute_force(instance: KnapsackInstance) -> int:
+    """Dokładne optimum przez sprawdzenie wszystkich podzbiorów."""
+    best = 0
+    for mask in range(2**instance.n_items):
+        items = [i for i in range(instance.n_items) if mask >> i & 1]
+        if is_feasible(instance, items):
+            best = max(best, total_value(instance, items))
+    return best
+
+
+def test_solver_finds_optimum_on_mini(mini):
+    result = solve(mini, ACOParams(n_ants=10, n_iterations=20), seed=0)
+    assert result.best_value == mini.optimum
+    assert result.best_items == (1, 3)
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_solver_finds_optimum_on_small_instances(seed):
+    inst = generate_instance(12, "uncorrelated", seed=seed)
+    assert solve(inst, ACOParams(), seed=seed).best_value == brute_force(inst)
+
+
+def test_solver_result_is_consistent():
+    inst = generate_instance(50, "strongly_correlated", seed=1)
+    params = ACOParams(n_ants=5, n_iterations=15)
+    result = solve(inst, params, seed=3)
+    assert is_feasible(inst, result.best_items)
+    assert total_value(inst, result.best_items) == result.best_value
+    assert len(result.history) == params.n_iterations
+    assert result.history[-1].best_so_far == result.best_value
+    best = [h.best_so_far for h in result.history]
+    assert best == sorted(best)  # najlepszy wynik nigdy się nie pogarsza
+
+
+def test_solver_same_seed_same_result():
+    inst = generate_instance(40, "uncorrelated", seed=2)
+    params = ACOParams(n_ants=5, n_iterations=10)
+    assert solve(inst, params, seed=9) == solve(inst, params, seed=9)
+
+
+def test_solver_nothing_fits():
+    inst = KnapsackInstance("tiny", (5, 5), (10, 20), capacity=3)
+    result = solve(inst, ACOParams(n_ants=2, n_iterations=3), seed=0)
+    assert result.best_value == 0
+    assert result.best_items == ()
